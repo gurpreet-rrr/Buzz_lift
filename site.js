@@ -1,6 +1,6 @@
-const form=document.querySelector('form')
+const form=document.querySelector('form[action="/inquire"]')
 let inquiryAttempt
-form.onsubmit=async event=>{
+if(form)form.onsubmit=async event=>{
  event.preventDefault()
  const button=form.querySelector('button'), status=form.querySelector('strong')
  if(button.disabled)return
@@ -32,7 +32,7 @@ form.onsubmit=async event=>{
  }catch{status.textContent='Could not confirm receipt. Your details are still here. Check your connection and retry.'}
  finally{for(const el of inputs)el.disabled=false;button.disabled=false}
 }
-form.querySelector('button').disabled=false
+if(form)form.querySelector('button').disabled=false
 const reel=document.querySelector('#buzz-reel')
 if(reel?.tagName==='VIDEO')installReel(reel)
 

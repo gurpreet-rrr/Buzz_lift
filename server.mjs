@@ -38,7 +38,7 @@ function id(v){
 }
 function choice(v,list){requireOK(list.includes(v),'Choose an available option.');return v}
 const services=['Strategy','Content creation','Social management','Reporting','Paid social','Help me choose']
-export function agency(path='buzz.sqlite',assistantOptions={}, {demo=false}={}){
+export function agency(path='buzz.sqlite',assistantOptions={}, {demo=false,previewOrigin}={}){
  const assistant=createAssistant(assistantOptions)
  const cookieName=demo?'buzz_demo':'buzz'
  const db=new DatabaseSync(path)
@@ -443,18 +443,30 @@ export function agency(path='buzz.sqlite',assistantOptions={}, {demo=false}={}){
   }
   try{
    const host=req.headers.host
-   allow(['127.0.0.1','localhost'].some(name=>host===name+':'+server.address().port))
    const url=req.url
+   if(previewOrigin&&req.method==='GET'&&url==='/healthz')return send({ok:true})
+   allow(previewOrigin?host===previewOrigin.host:['127.0.0.1','localhost'].some(name=>host===name+':'+server.address().port))
    if(req.method==='GET'&&url==='/assistant/status'){
     limit('assistant-status',60)
     return send(assistant.status)
    }
    const pages={'/':'index.html','/studio':'studio.html','/style.css':'style.css','/public.css':'public.css','/site.js':'site.js','/studio.js':'studio.js','/bloom.svg':'bloom.svg','/lift.png':'lift.png','/buzz-reel.mp4':'buzz-reel.mp4','/buzz-reel-poster.jpg':'buzz-reel-poster.jpg','/buzz-assistant.jpg':'buzz-assistant.jpg'}
    const staticPath=url.split('?',1)[0]
+   if(previewOrigin&&(staticPath==='/studio'||staticPath==='/studio.js'||
+      (!['GET','HEAD'].includes(req.method)&&!(req.method==='POST'&&url==='/assistant')))){
+    return send({error:'Unavailable in this preview.'},404)
+   }
    if((req.method==='GET'||req.method==='HEAD')&&Object.hasOwn(pages,staticPath)){
     const name=pages[staticPath]
     const type=({html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',mp4:'video/mp4'})[name.split('.')[1]]
-    const bytes=file(name)
+    let bytes=file(name)
+    if(previewOrigin&&name==='index.html'){
+     bytes=Buffer.from(bytes.toString()
+      .replace(/<a class="portal" href="\/studio">[^<]*<\/a>/,'')
+      .replace(/<li><a href="\/studio">[^<]*<\/a><\/li>/,'')
+      .replace(/<section class="wrap block contact" id="contact">[\s\S]*?<\/section>/,
+       '<section class="wrap block contact" id="contact"><div><h2>Buzz Lift preview</h2><p>Explore our Instagram Reels services and ask Buzz a question. Online inquiries and Studio access are closed during this preview.</p></div></section>'))
+    }
     if(type==='video/mp4'){
      const headers={'Accept-Ranges':'bytes','Cache-Control':'public, max-age=3600'}
      if(req.headers.range){
@@ -474,7 +486,7 @@ export function agency(path='buzz.sqlite',assistantOptions={}, {demo=false}={}){
    }
    let b={}
    if(req.method==='POST'){
-    allow(req.headers.origin==='http://'+host&&req.headers['content-type']==='application/json')
+    allow(req.headers.origin===(previewOrigin?.origin??'http://'+host)&&req.headers['content-type']==='application/json')
     if(url==='/assistant')limit('assistant',60)
     else if(url!=='/logout')limit('post',180)
     let size=0,chunks=[]
